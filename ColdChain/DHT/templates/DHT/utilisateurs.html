@@ -1,0 +1,46 @@
+{% extends "DHT/base.html" %}
+{% block contenu %}
+<h1>Utilisateurs et rôles</h1>
+{% for m in messages %}<div class="box {% if m.tags == 'error' %}rouge{% else %}vert{% endif %}">{{ m }}</div>{% endfor %}
+
+<div class="box">
+<h3>Ajouter un compte</h3>
+<form method="post" class="bar">
+  {% csrf_token %}
+  <input class="btn" name="username" placeholder="Nom d'utilisateur" required>
+  <input class="btn" name="email" type="email" placeholder="Email">
+  <input class="btn" name="telephone" placeholder="Téléphone">
+  <select class="btn" name="role">
+    <option value="">Aucun rôle</option>
+    {% for code, nom in roles %}<option value="{{ code }}">{{ nom }}</option>{% endfor %}
+  </select>
+  <input class="btn" name="password" type="password" placeholder="Mot de passe" autocomplete="new-password" required>
+  <button class="btn actif">Ajouter</button>
+</form>
+</div>
+
+<div class="box">
+<h3>Comptes</h3>
+{% for u, p in comptes %}
+<div class="bar">
+  <strong style="width:110px">{{ u.username }}{% if u.is_superuser %} <i class="bi bi-shield-check" title="Administrateur"></i>{% endif %}</strong>
+  <form method="post" action="{% url 'modifier_user' u.pk %}" class="bar" style="margin:0">
+    {% csrf_token %}
+    <input class="btn" name="email" type="email" value="{{ u.email }}" placeholder="Email">
+    <input class="btn" name="telephone" value="{{ p.telephone|default:'' }}" placeholder="Téléphone">
+    <select class="btn" name="role">
+      <option value="">Aucun rôle</option>
+      {% for code, nom in roles %}<option value="{{ code }}" {% if p.role == code %}selected{% endif %}>{{ nom }}</option>{% endfor %}
+    </select>
+    <input class="btn" name="password" type="password" placeholder="Nouveau mot de passe" autocomplete="new-password">
+    <button class="btn"><i class="bi bi-check-lg"></i> Enregistrer</button>
+  </form>
+  {% if not u.is_superuser %}
+  <form method="post" action="{% url 'supprimer_user' u.pk %}" onsubmit="return confirm('Supprimer ce compte ?')">
+    {% csrf_token %}<button class="btn rouge" title="Supprimer"><i class="bi bi-trash"></i></button>
+  </form>
+  {% endif %}
+</div>
+{% endfor %}
+</div>
+{% endblock %}

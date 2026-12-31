@@ -1,0 +1,83 @@
+{% extends "DHT/base.html" %}
+{% block contenu %}
+<h1>Tableau de bord</h1>
+<p class="muted">{{ request.user.username }} — {% if profil %}{{ profil.get_role_display }}{% else %}aucun rôle{% endif %}</p>
+<div class="cards">
+<div class="box"><i class="bi bi-thermometer-half"></i> Température<div class="val" id="t">—</div><div class="muted" id="date"></div></div>
+<div class="box"><i class="bi bi-droplet"></i> Humidité<div class="val" id="h">—</div></div>
+<div class="box"><i class="bi bi-exclamation-triangle"></i> Dernier incident<div class="val" id="etat">—</div><div class="muted" id="periode"></div></div>
+</div>
+<div class="box" style="border-left:5px solid #7c3aed"><i class="bi bi-cpu"></i> Prédiction IA (dans 15 min)<div class="val" id="pred">—</div><div class="muted" id="conseil"></div></div>
+<div class="bar">
+<button class="btn actif" data-f="24h">24 h</button><button class="btn" data-f="100">100 dernières</button><button class="btn" data-f="8j">8 jours</button>
+<button class="btn" id="reset"><i class="bi bi-arrow-counterclockwise"></i> Réinitialiser le zoom</button>
+<a class="btn" id="csv" href="{% url 'export' %}?f=24h"><i class="bi bi-download"></i> CSV</a>
+</div>
+<p class="muted">Zoom : molette ou sélection à la souris. <span id="vide"></span></p>
+<div class="box"><h3>Température (°C)</h3><div style="height:300px"><canvas id="ct"></canvas></div></div>
+<div class="box"><h3>Humidité (%)</h3><div style="height:260px"><canvas id="ch"></canvas></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+<script>
+const el = id => document.getElementById(id);
+const fmt = v => new Date(v).toLocaleString("fr-FR", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
+let filtre = "24h";
+
+function graphe(id, nom, couleur, seuils) {
+  const serie = (label, color) => ({label, data: [], borderColor: color, backgroundColor: color + "22", borderWidth: 2, pointRadius: 0, tension: 0.25});
+  const sets = [{...serie(nom, couleur), fill: true}];
+  if (seuils) sets.push(serie("Min 2 °C", "#f43f5e"), serie("Max 8 °C", "#f59e0b"));
+  return new Chart(el(id), {type: "line", data: {datasets: sets}, options: {
+    maintainAspectRatio: false, animation: false, parsing: false,
+    interaction: {mode: "nearest", axis: "x", intersect: false},
+    scales: {x: {type: "linear", ticks: {callback: v => fmt(v), maxTicksLimit: 8}}},
+    plugins: {
+      decimation: {enabled: true, algorithm: "min-max"},
+      tooltip: {callbacks: {title: a => a.length ? fmt(a[0].parsed.x) : ""}},
+      zoom: {zoom: {wheel: {enabled: true}, pinch: {enabled: true}, drag: {enabled: true}, mode: "x"}}
+    }}});
+}
+const ct = graphe("ct", "Température", "#0284c7", true);
+const ch = graphe("ch", "Humidité", "#0d9488", false);
+
+async function charger() {
+  const f = filtre;
+  const d = await (await fetch("{% url 'data' %}?f=" + f)).json();
+  if (f !== filtre) return;
+  el("vide").textContent = d.points.length ? "" : "Aucune mesure sur cette période.";
+  if (d.last) {
+    el("t").textContent = d.last.t + " °C";
+    el("t").className = "val " + (d.last.t < 2 || d.last.t > 8 ? "rouge" : "vert");
+    el("h").textContent = d.last.h + " %";
+    el("date").textContent = d.last.date;
+  }
+  const p15 = d.prediction, risque = p15 !== null && (p15 < 2 || p15 > 8);
+  el("pred").textContent = p15 === null ? "—" : p15 + " °C";
+  el("pred").className = "val " + (p15 === null ? "" : risque ? "rouge" : "vert");
+  el("conseil").textContent = p15 === null ? "Il faut au moins 15 minutes de mesures." : risque ? "Risque de rupture : vérifier la porte et le compresseur." : "Aucun risque prévu.";
+  const i = d.incident;
+  el("etat").textContent = !i ? "Aucun" : i.en_cours ? "En cours" : "Terminé";
+  el("etat").className = "val " + (i && i.en_cours ? "rouge" : "vert");
+  el("periode").textContent = i ? "Début : " + i.debut + " — Fin : " + (i.fin || "pas encore") : "";
+  if (ct.isZoomedOrPanned() || ch.isZoomedOrPanned()) return;
+  const p = d.points;
+  ct.data.datasets[0].data = p.map(a => ({x: a[0], y: a[1]}));
+  [2, 8].forEach((s, k) => ct.data.datasets[k + 1].data = p.map(a => ({x: a[0], y: s})));
+  ch.data.datasets[0].data = p.map(a => ({x: a[0], y: a[2]}));
+  ct.update(); ch.update();
+}
+const reset = () => { ct.resetZoom(); ch.resetZoom(); };
+el("reset").onclick = () => { reset(); charger(); };
+document.querySelectorAll("[data-f]").forEach(b => b.onclick = () => {
+  document.querySelector("[data-f].actif").classList.remove("actif");
+  b.classList.add("actif");
+  filtre = b.dataset.f;
+  el("csv").href = "{% url 'export' %}?f=" + filtre;
+  reset(); charger();
+});
+charger();
+setInterval(charger, 10000);
+</script>
+{% endblock %}
