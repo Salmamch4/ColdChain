@@ -34,11 +34,15 @@ th{background:#f1f5f9;color:var(--gris);font-size:.75rem;text-transform:uppercas
 th,td{text-align:left;padding:.75rem;border-bottom:1px solid var(--bord)}
 tr:hover td{background:#f8fafc}
 @media(max-width:700px){nav{width:62px;padding:.6rem .4rem}nav span,nav h2{display:none}main{padding:.8rem}}
+nav small{display:block;color:#7dd3fc;font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;margin:1.1rem .85rem .4rem}
+@media(max-width:700px){nav small{display:none}}
 </style></head><body>
 <nav><h2><i class="bi bi-snow"></i> Cold Chain</h2>
+<small>Supervision</small>
 <a href="{% url 'dashboard' %}" title="Dashboard" class="{% if request.resolver_match.url_name == 'dashboard' or request.resolver_match.url_name == 'home' %}actif{% endif %}"><i class="bi bi-speedometer2"></i><span>Dashboard</span></a>
 <a href="{% url 'incidents' %}" title="Incidents" class="{% if request.resolver_match.url_name == 'incidents' %}actif{% endif %}"><i class="bi bi-exclamation-triangle"></i><span>Journal d’incidents</span></a>
 <a href="{% url 'export' %}?f=8j" title="CSV"><i class="bi bi-download"></i><span>Export CSV (8 j)</span></a>
+<small>Gestion</small>
 {% if request.user.is_superuser %}<a href="{% url 'utilisateurs' %}" title="Utilisateurs" class="{% if request.resolver_match.url_name == 'utilisateurs' %}actif{% endif %}"><i class="bi bi-people"></i><span>Utilisateurs et rôles</span></a>{% endif %}
 {% if request.user.is_staff %}<a href="/admin/" title="Admin"><i class="bi bi-gear"></i><span>Administration</span></a>{% endif %}
 <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button title="Déconnexion"><i class="bi bi-box-arrow-right"></i><span>Déconnexion</span></button></form>

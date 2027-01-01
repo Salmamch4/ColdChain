@@ -7,15 +7,49 @@
 <div class="box"><i class="bi bi-droplet"></i> Humidité<div class="val" id="h">—</div></div>
 <div class="box"><i class="bi bi-exclamation-triangle"></i> Dernier incident<div class="val" id="etat">—</div><div class="muted" id="periode"></div></div>
 </div>
+<div class="duo">
 <div class="box" style="border-left:5px solid #7c3aed"><i class="bi bi-cpu"></i> Prédiction IA (dans 15 min)<div class="val" id="pred">—</div><div class="muted" id="conseil"></div></div>
+<div class="box" style="border-left:5px solid #f59e0b"><i class="bi bi-search-heart"></i> Diagnostic IA<div class="val" id="cause">—</div><div class="muted" id="action"></div><br>
+<button class="btn" id="parler"><i class="bi bi-volume-up"></i> Écouter le rapport</button></div>
+</div>
 <div class="bar">
 <button class="btn actif" data-f="24h">24 h</button><button class="btn" data-f="100">100 dernières</button><button class="btn" data-f="8j">8 jours</button>
 <button class="btn" id="reset"><i class="bi bi-arrow-counterclockwise"></i> Réinitialiser le zoom</button>
 <a class="btn" id="csv" href="{% url 'export' %}?f=24h"><i class="bi bi-download"></i> CSV</a>
 </div>
 <p class="muted">Zoom : molette ou sélection à la souris. <span id="vide"></span></p>
+<div class="grille"><div class="centre">
 <div class="box"><h3>Température (°C)</h3><div style="height:300px"><canvas id="ct"></canvas></div></div>
 <div class="box"><h3>Humidité (%)</h3><div style="height:260px"><canvas id="ch"></canvas></div></div>
+
+</div>
+<aside class="cote">
+<div class="tete"><span><i class="bi bi-bell-fill"></i> Incidents</span><small>récents</small></div>
+<div id="journal" class="liste">Chargement…</div>
+<a class="tout" href="{% url 'incidents' %}">Voir tout le journal <i class="bi bi-arrow-right"></i></a>
+</aside></div>
+<style>
+.grille{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:1.1rem;align-items:start}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.1rem}
+.cote{position:sticky;top:1rem;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px #0f172a1a}
+.tete{display:flex;justify-content:space-between;align-items:center;padding:1rem 1.1rem;color:#fff;font-weight:700;background:linear-gradient(135deg,#0b1b33,#0284c7)}
+.tete small{opacity:.7;font-weight:400}
+.liste{padding:.7rem;color:#64748b}
+.inc{display:flex;align-items:center;gap:.7rem;padding:.65rem;margin-bottom:.5rem;border-radius:12px;background:#f8fafc;transition:.2s}
+.inc:hover{transform:translateX(-3px);box-shadow:0 4px 12px #0f172a14}
+.rond{width:38px;height:38px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;background:#dcfce7;color:#15803d;font-size:1.1rem}
+.info{flex:1;display:flex;flex-direction:column;color:#0f172a}.info small{color:#64748b;font-size:.75rem}
+.droite{text-align:right}
+.etiq{font-size:.68rem;font-weight:700;padding:.15rem .5rem;border-radius:99px;background:#dcfce7;color:#15803d;white-space:nowrap}
+.ack{display:flex;gap:4px;justify-content:flex-end;margin-top:.4rem}
+.ack i{width:8px;height:8px;border-radius:50%;background:#cbd5e1}.ack i.ok{background:#0284c7}
+.inc.ouvert{background:#fef2f2;box-shadow:inset 0 0 0 1px #fca5a5}
+.inc.ouvert .rond{background:#dc2626;color:#fff;animation:pulse 1.5s infinite}
+.inc.ouvert .etiq{background:#dc2626;color:#fff}
+@keyframes pulse{50%{box-shadow:0 0 0 7px #dc262622}}
+.tout{display:block;text-align:center;padding:.8rem;border-top:1px solid #e2e8f0;color:#0284c7;text-decoration:none;font-weight:600;font-size:.85rem}
+@media(max-width:1100px){.grille{grid-template-columns:1fr}.cote{position:static}}
+</style>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
@@ -23,7 +57,13 @@
 <script>
 const el = id => document.getElementById(id);
 const fmt = v => new Date(v).toLocaleString("fr-FR", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
-let filtre = "24h";
+let filtre = "24h", rapport = "";
+el("parler").onclick = () => {
+  const voix = new SpeechSynthesisUtterance(rapport);
+  voix.lang = "fr-FR";
+  speechSynthesis.cancel();
+  speechSynthesis.speak(voix);
+};
 
 function graphe(id, nom, couleur, seuils) {
   const serie = (label, color) => ({label, data: [], borderColor: color, backgroundColor: color + "22", borderWidth: 2, pointRadius: 0, tension: 0.25});
@@ -57,6 +97,19 @@ async function charger() {
   el("pred").textContent = p15 === null ? "—" : p15 + " °C";
   el("pred").className = "val " + (p15 === null ? "" : risque ? "rouge" : "vert");
   el("conseil").textContent = p15 === null ? "Il faut au moins 15 minutes de mesures." : risque ? "Risque de rupture : vérifier la porte et le compresseur." : "Aucun risque prévu.";
+  const g = d.diagnostic;
+  el("cause").textContent = g ? g.cause : "—";
+  el("action").textContent = g ? "Confiance : " + g.confiance + " % — " + g.conseil : "Il faut au moins 10 minutes de mesures.";
+  rapport = d.last ? "Température actuelle : " + d.last.t + " degrés. " + (d.prediction !== null ? "Prévision dans quinze minutes : " + d.prediction + " degrés. " : "") + (g ? "Diagnostic : " + g.cause + ". " + g.conseil : "") : "Aucune mesure.";
+  el("journal").innerHTML = d.journal.map(x => {
+    const chaud = x.max > 8;
+    const points = [1, 2, 3].map(n => `<i class="${n <= x.ack ? "ok" : ""}"></i>`).join("");
+    return `<div class="inc ${x.en_cours ? "ouvert" : ""}">
+      <div class="rond"><i class="bi ${chaud ? "bi-thermometer-high" : "bi-thermometer-snow"}"></i></div>
+      <div class="info"><b>${chaud ? x.max : x.min} °C</b><small>${x.debut.slice(0, 11)}</small></div>
+      <div class="droite"><span class="etiq">${x.en_cours ? "En cours" : "Terminé"}</span><div class="ack" title="ACK ${x.ack}/3">${points}</div></div>
+    </div>`;
+  }).join("") || "Aucun incident.";
   const i = d.incident;
   el("etat").textContent = !i ? "Aucun" : i.en_cours ? "En cours" : "Terminé";
   el("etat").className = "val " + (i && i.en_cours ? "rouge" : "vert");

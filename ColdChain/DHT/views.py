@@ -5,6 +5,7 @@ from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from .diagnostic import diagnostiquer
 from .ia import predire
 from .models import Dht11, Incident, Operateur
 
@@ -39,7 +40,11 @@ def data(request):
 
     return JsonResponse({
         "points": points,
+        "journal": [{"id": x.id, "debut": fmt(x.debut), "fin": fmt(x.fin), "en_cours": x.en_cours,
+                     "max": x.temperature_max, "min": x.temperature_min, "ack": x.ack1 + x.ack2 + x.ack3}
+                    for x in Incident.objects.order_by("-debut")[:6]],
         "prediction": predire(),
+        "diagnostic": diagnostiquer(),
         "last": m and {"t": m.temperature, "h": m.humidity, "date": fmt(m.date)},
         "incident": i and {"debut": fmt(i.debut), "fin": fmt(i.fin), "en_cours": i.en_cours},
     })
